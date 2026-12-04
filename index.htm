@@ -20,6 +20,7 @@
       --muted: #94A3B8;
       --accent: #14B8A6;
       --accent-dark: #0D9488;
+      --sky: #38BDF8;
       --emerald: #34D399;
       --amber: #F59E0B;
       --danger: #EF4444;
@@ -160,10 +161,14 @@
       align-items: baseline;
       justify-content: space-between;
       gap: 12px;
-      padding-bottom: 8px;
+      padding-bottom: 10px;
       margin-bottom: 12px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 2px solid var(--sky);
     }
+    .eq-group-header.is-today { border-bottom-color: var(--accent); }
+    .eq-group-header.is-past { border-bottom-color: var(--amber); }
+    .eq-group-header.is-unscheduled { border-bottom-color: #64748B; }
+
     .eq-group-title-wrap {
       display: flex;
       align-items: center;
@@ -179,10 +184,11 @@
     .eq-group-rel {
       font-size: 12px;
       font-weight: 600;
-      color: var(--muted);
+      color: var(--sky);
     }
     .eq-group-rel.is-today { color: var(--accent); }
     .eq-group-rel.is-past { color: var(--amber); }
+    .eq-group-rel.is-unscheduled { color: var(--muted); }
 
     .action-card {
       justify-content: space-between;
@@ -1368,7 +1374,14 @@
 
         container.innerHTML = groups
           .map(function (group) {
-            var relClass = 'eq-group-rel' + (group.isToday ? ' is-today' : group.isPast ? ' is-past' : '');
+            var stateClass = group.isToday
+              ? ' is-today'
+              : group.isPast
+              ? ' is-past'
+              : group.isUnscheduled
+              ? ' is-unscheduled'
+              : '';
+
             var cardsHtml = group.records
               .map(function (rec) {
                 var mobile = String(rec.mobileNo || '').trim();
@@ -1422,10 +1435,10 @@
 
             return (
               '<div class="eq-group">' +
-                '<div class="eq-group-header">' +
+                '<div class="eq-group-header' + stateClass + '">' +
                   '<div class="eq-group-title-wrap">' +
                     '<span class="eq-group-date">' + escapeHtml(group.displayDate) + '</span>' +
-                    '<span class="' + relClass + '">· ' + escapeHtml(group.relativeLabel) + '</span>' +
+                    '<span class="eq-group-rel' + stateClass + '">· ' + escapeHtml(group.relativeLabel) + '</span>' +
                   '</div>' +
                   '<span class="meta mono" style="flex-shrink:0;">' + group.records.length + ' pending</span>' +
                 '</div>' +
