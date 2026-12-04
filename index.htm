@@ -148,6 +148,83 @@
     .record-card:active { transform: scale(0.99); }
     .record-card:hover { border-color: rgba(20, 184, 166, 0.45); }
 
+    /* Grouped Pending Enquiry Styles */
+    .eq-group {
+      margin-bottom: 22px;
+    }
+    .eq-group:last-child {
+      margin-bottom: 0;
+    }
+    .eq-group-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .eq-group-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .eq-group-date {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .eq-group-rel {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .eq-group-rel.is-today { color: var(--accent); }
+    .eq-group-rel.is-past { color: var(--amber); }
+
+    .action-card {
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .action-card-fields {
+      border-top: 1px solid #1D2636;
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      width: 100%;
+    }
+    .action-card-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .action-card-label {
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .action-card-val {
+      color: var(--text);
+      text-align: right;
+      word-break: break-word;
+      font-weight: 500;
+    }
+    .action-card-val.is-date {
+      color: #5EEAD4;
+    }
+    .action-card-actions {
+      display: flex;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid #1D2636;
+      width: 100%;
+    }
+
     .section-title {
       margin: 0 0 12px;
       font-size: 13px;
@@ -627,17 +704,20 @@
         <input
           type="search"
           id="enquirySearchInput"
-          placeholder="Select applicant for field enquiry..."
+          placeholder="Search applicant, father, address, marriage date, mobile..."
           oninput="renderEnquiryQueue()"
         />
       </div>
 
-      <div class="filter-bar">
-        <button type="button" id="eq-filter-pending" class="active" onclick="setEnquiryFilter('pending')">Pending Enquiry</button>
-        <button type="button" id="eq-filter-all" onclick="setEnquiryFilter('all')">All Entries</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <div class="filter-bar" style="margin-bottom:0;">
+          <button type="button" id="eq-filter-pending" class="active" onclick="setEnquiryFilter('pending')">Pending Enquiry (0)</button>
+          <button type="button" id="eq-filter-all" onclick="setEnquiryFilter('all')">All Entries (0)</button>
+        </div>
+        <div id="eqQueueSummary" class="meta mono"></div>
       </div>
 
-      <div id="enquiryQueueList" class="records-grid"></div>
+      <div id="enquiryQueueList"></div>
     </section>
 
     <!-- SUMMARY VIEW -->
@@ -893,6 +973,139 @@
         .replace(/"/g, '&quot;');
     }
 
+    function getLocalToday() {
+      var now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+
+    function parseLocalDate(raw) {
+      var s = String(raw || '').trim();
+      if (!s) return null;
+
+      var isoOnly = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (isoOnly) {
+        var dt1 = new Date(Number(isoOnly[1]), Number(isoOnly[2]) - 1, Number(isoOnly[3]));
+        return isNaN(dt1.getTime()) ? null : dt1;
+      }
+
+      var dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (dmy) {
+        var dt2 = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+        return isNaN(dt2.getTime()) ? null : dt2;
+      }
+
+      var parsed = new Date(s);
+      if (isNaN(parsed.getTime())) return null;
+      return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+    }
+
+    function toDateKey(date) {
+      var y = date.getFullYear();
+      var m = String(date.getMonth() + 1).padStart(2, '0');
+      var d = String(date.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + d;
+    }
+
+    function formatDisplayDate(raw) {
+      var dt = parseLocalDate(raw);
+      if (!dt) return String(raw || '').trim() || 'No Marriage Date';
+      return dt.toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+    }
+
+    function getRelativeDateInfo(date, today) {
+      if (!date) {
+        return { label: 'Date not set', isPast: false, isToday: false };
+      }
+      var msPerDay = 86400000;
+      var diffDays = Math.round((date.getTime() - today.getTime()) / msPerDay);
+      if (diffDays === 0) return { label: 'Today', isPast: false, isToday: true };
+      if (diffDays === 1) return { label: 'Tomorrow', isPast: false, isToday: false };
+      if (diffDays > 1) return { label: 'In ' + diffDays + ' days', isPast: false, isToday: false };
+      if (diffDays === -1) return { label: 'Yesterday · Past date', isPast: true, isToday: false };
+      return { label: Math.abs(diffDays) + ' days ago · Past date', isPast: true, isToday: false };
+    }
+
+    function groupAndSortPendingByMarriageDate(records) {
+      var today = getLocalToday();
+      var todayMs = today.getTime();
+      var groupMap = {};
+
+      records.forEach(function (rec) {
+        var parsed = parseLocalDate(rec.marraigeDate);
+        var key = parsed ? toDateKey(parsed) : '__unscheduled__';
+        if (!groupMap[key]) {
+          groupMap[key] = {
+            key: key,
+            date: parsed,
+            rawDate: String(rec.marraigeDate || '').trim(),
+            records: []
+          };
+        }
+        groupMap[key].records.push(rec);
+      });
+
+      var groups = Object.keys(groupMap).map(function (key) {
+        var entry = groupMap[key];
+        entry.records.sort(function (a, b) {
+          var slA = parseInt(String(a.slNo || '').replace(/[^0-9]/g, ''), 10);
+          var slB = parseInt(String(b.slNo || '').replace(/[^0-9]/g, ''), 10);
+          if (!isNaN(slA) && !isNaN(slB) && slA !== slB) return slA - slB;
+          return String(a.applicantName || '').localeCompare(String(b.applicantName || ''));
+        });
+
+        if (!entry.date) {
+          return {
+            key: key,
+            displayDate: 'No Marriage Date Set',
+            relativeLabel: 'Date missing',
+            isPast: false,
+            isToday: false,
+            isUnscheduled: true,
+            records: entry.records,
+            sortBucket: 2,
+            sortMs: Number.MAX_SAFE_INTEGER
+          };
+        }
+
+        var ms = entry.date.getTime();
+        var rel = getRelativeDateInfo(entry.date, today);
+        var isUpcoming = ms >= todayMs;
+
+        return {
+          key: key,
+          displayDate: formatDisplayDate(entry.rawDate),
+          relativeLabel: rel.label,
+          isPast: rel.isPast,
+          isToday: rel.isToday,
+          isUnscheduled: false,
+          records: entry.records,
+          sortBucket: isUpcoming ? 0 : 1,
+          sortMs: isUpcoming ? ms : -ms
+        };
+      });
+
+      groups.sort(function (a, b) {
+        if (a.sortBucket !== b.sortBucket) return a.sortBucket - b.sortBucket;
+        return a.sortMs - b.sortMs;
+      });
+
+      return groups;
+    }
+
+    function formatActionAddress(rec) {
+      var addr = String(rec.address || '').trim();
+      var vil = String(rec.village || '').trim();
+      if (addr && vil && addr.toLowerCase().indexOf(vil.toLowerCase()) === -1) {
+        return addr + ', ' + vil;
+      }
+      return addr || vil || '—';
+    }
+
     function autoAge(dobId, ageId, warnId) {
       var val = document.getElementById(dobId).value;
       if (!val) return;
@@ -1066,7 +1279,7 @@
           var photos = [
             rec.applicationPhotoUpload,
             rec.marriagePhotoUpload,
-            rec.enquiryReportPhotoUpload,
+            rec.enquiryReportPhotoUpload
           ].filter(function (p) { return (p || '').trim(); }).length;
 
           return (
@@ -1124,6 +1337,10 @@
 
     function renderEnquiryQueue() {
       var q = (document.getElementById('enquirySearchInput').value || '').trim().toLowerCase();
+      var pendingCount = allRecords.filter(function (r) { return !isDone(r); }).length;
+      document.getElementById('eq-filter-pending').textContent = 'Pending Enquiry (' + pendingCount + ')';
+      document.getElementById('eq-filter-all').textContent = 'All Entries (' + allRecords.length + ')';
+
       var filtered = allRecords.filter(function (rec) {
         if (enquiryFilter === 'pending' && isDone(rec)) return false;
         if (!q) return true;
@@ -1131,30 +1348,117 @@
       });
 
       var container = document.getElementById('enquiryQueueList');
+      var summaryEl = document.getElementById('eqQueueSummary');
+
       if (!filtered.length) {
+        summaryEl.textContent = '';
         container.innerHTML =
-          '<div class="card"><div class="meta">No records available for enquiry.</div></div>';
+          '<div class="card"><div class="meta">' +
+          (enquiryFilter === 'pending'
+            ? 'No pending enquiry records found.'
+            : 'No records available for enquiry.') +
+          '</div></div>';
         return;
       }
 
-      container.innerHTML = filtered
-        .map(function (rec) {
-          var d = isDone(rec);
-          return (
-            '<button type="button" class="record-card" style="flex-direction:row;align-items:center;gap:12px;" onclick="openEnquiryModal(' + rec.rowNumber + ')">' +
-              '<div class="round-avatar-sm">' + renderRoundAvatarHtml(rec.applicationPhotoUpload, rec.applicantName) + '</div>' +
-              '<div style="flex:1;min-width:0;">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-                  '<span class="meta mono">Sl ' + escapeHtml(rec.slNo || '—') + '</span>' +
-                  '<span class="' + (d ? 'status-done' : 'status-pending') + '">' + (d ? 'Enquired' : 'Pending') + '</span>' +
+      if (enquiryFilter === 'pending') {
+        var groups = groupAndSortPendingByMarriageDate(filtered);
+        summaryEl.textContent =
+          filtered.length + ' pending · ' + groups.length + (groups.length === 1 ? ' marriage date' : ' marriage dates');
+
+        container.innerHTML = groups
+          .map(function (group) {
+            var relClass = 'eq-group-rel' + (group.isToday ? ' is-today' : group.isPast ? ' is-past' : '');
+            var cardsHtml = group.records
+              .map(function (rec) {
+                var mobile = String(rec.mobileNo || '').trim();
+                var marriageDisplay = rec.marraigeDate ? formatDisplayDate(rec.marraigeDate) : 'Not set';
+                var addressDisplay = formatActionAddress(rec);
+
+                return (
+                  '<div class="record-card action-card" role="button" tabindex="0" onclick="openEnquiryModal(' + rec.rowNumber + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openEnquiryModal(' + rec.rowNumber + ');}">' +
+                    '<div style="width:100%;">' +
+                      '<div style="display:flex;align-items:flex-start;gap:12px;">' +
+                        '<div class="round-avatar-sm">' + renderRoundAvatarHtml(rec.applicationPhotoUpload, rec.applicantName) + '</div>' +
+                        '<div style="flex:1;min-width:0;">' +
+                          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+                            '<span class="meta mono">Sl ' + escapeHtml(rec.slNo || '—') + '</span>' +
+                            '<span class="status-pending">Pending</span>' +
+                          '</div>' +
+                          '<div style="font-size:15px;font-weight:700;margin-top:2px;color:var(--text);word-break:break-word;">' +
+                            escapeHtml(rec.applicantName || 'Unnamed Applicant') +
+                          '</div>' +
+                        '</div>' +
+                      '</div>' +
+                      '<div class="action-card-fields" style="margin-top:12px;">' +
+                        '<div class="action-card-row">' +
+                          '<span class="action-card-label">Father</span>' +
+                          '<span class="action-card-val">' + escapeHtml(rec.father || '—') + '</span>' +
+                        '</div>' +
+                        '<div class="action-card-row">' +
+                          '<span class="action-card-label">Address</span>' +
+                          '<span class="action-card-val">' + escapeHtml(addressDisplay) + '</span>' +
+                        '</div>' +
+                        '<div class="action-card-row">' +
+                          '<span class="action-card-label">Marriage Date</span>' +
+                          '<span class="action-card-val is-date mono">' + escapeHtml(marriageDisplay) + '</span>' +
+                        '</div>' +
+                        '<div class="action-card-row">' +
+                          '<span class="action-card-label">Mobile No</span>' +
+                          '<span class="action-card-val mono">' + escapeHtml(mobile || '—') + '</span>' +
+                        '</div>' +
+                      '</div>' +
+                    '</div>' +
+                    '<div class="action-card-actions">' +
+                      (mobile
+                        ? '<a class="btn btn-secondary" style="min-height:44px;padding:0 14px;" href="tel:' + escapeHtml(mobile) + '" onclick="event.stopPropagation()">Call</a>'
+                        : '') +
+                      '<button type="button" class="btn btn-primary" style="flex:1;min-height:44px;" onclick="event.stopPropagation();openEnquiryModal(' + rec.rowNumber + ')">Enquiry</button>' +
+                    '</div>' +
+                  '</div>'
+                );
+              })
+              .join('');
+
+            return (
+              '<div class="eq-group">' +
+                '<div class="eq-group-header">' +
+                  '<div class="eq-group-title-wrap">' +
+                    '<span class="eq-group-date">' + escapeHtml(group.displayDate) + '</span>' +
+                    '<span class="' + relClass + '">· ' + escapeHtml(group.relativeLabel) + '</span>' +
+                  '</div>' +
+                  '<span class="meta mono" style="flex-shrink:0;">' + group.records.length + ' pending</span>' +
                 '</div>' +
-                '<div style="font-size:15px;font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(rec.applicantName || 'Unnamed Applicant') + '</div>' +
-                '<div class="meta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(rec.village || 'No village') + ' · Bride: ' + escapeHtml(rec.bride || '—') + '</div>' +
-              '</div>' +
-            '</button>'
-          );
-        })
-        .join('');
+                '<div class="records-grid">' + cardsHtml + '</div>' +
+              '</div>'
+            );
+          })
+          .join('');
+        return;
+      }
+
+      summaryEl.textContent = '';
+      container.innerHTML =
+        '<div class="records-grid">' +
+        filtered
+          .map(function (rec) {
+            var d = isDone(rec);
+            return (
+              '<button type="button" class="record-card" style="flex-direction:row;align-items:center;gap:12px;" onclick="openEnquiryModal(' + rec.rowNumber + ')">' +
+                '<div class="round-avatar-sm">' + renderRoundAvatarHtml(rec.applicationPhotoUpload, rec.applicantName) + '</div>' +
+                '<div style="flex:1;min-width:0;">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+                    '<span class="meta mono">Sl ' + escapeHtml(rec.slNo || '—') + '</span>' +
+                    '<span class="' + (d ? 'status-done' : 'status-pending') + '">' + (d ? 'Enquired' : 'Pending') + '</span>' +
+                  '</div>' +
+                  '<div style="font-size:15px;font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(rec.applicantName || 'Unnamed Applicant') + '</div>' +
+                  '<div class="meta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Father: ' + escapeHtml(rec.father || '—') + ' · Marriage: ' + escapeHtml(rec.marraigeDate || '—') + '</div>' +
+                '</div>' +
+              '</button>'
+            );
+          })
+          .join('') +
+        '</div>';
     }
 
     function openNewEntry() {
@@ -1207,7 +1511,7 @@
         ['Address', rec.address],
         ['Mobile No', rec.mobileNo],
         ['Location', rec.location],
-        ['Enquiry Date', rec.enquiryDate],
+        ['Enquiry Date', rec.enquiryDate]
       ];
 
       var html = '';
@@ -1236,7 +1540,7 @@
       [
         ['Application Photo', rec.applicationPhotoUpload],
         ['Marriage Photo', rec.marriagePhotoUpload],
-        ['Enquiry Report Photo', rec.enquiryReportPhotoUpload],
+        ['Enquiry Report Photo', rec.enquiryReportPhotoUpload]
       ].forEach(function (p) {
         html +=
           '<div class="detail-row">' +
@@ -1320,7 +1624,7 @@
         ['Mother(Bride)', rec.motherBride],
         ['Date of Birth Bride', rec.dateOfBirthBride],
         ['Age of Bride', rec.ageOfBride],
-        ['Mobile No', rec.mobileNo],
+        ['Mobile No', rec.mobileNo]
       ];
 
       var roHtml = readOnlyPairs
